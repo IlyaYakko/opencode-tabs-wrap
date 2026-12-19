@@ -7,6 +7,8 @@ On a phone terminal (40–60 columns) a single row squeezes every session tab do
 letters, so you cannot tell tabs apart. With `tabs.rows` the strip wraps into extra rows only
 when needed and only as far as configured.
 
+![Multi-row session tabs in OpenCode TUI](screenshot.png)
+
 ```
 narrow terminal, 7 sessions
 
