@@ -7,8 +7,8 @@ On a phone terminal (40–60 columns) a single row squeezes every session tab do
 letters, so you cannot tell tabs apart. With `tabs.rows` the strip wraps into extra rows only
 when needed and only as far as configured.
 
-Screenshots below are captured from the patched v2.5.0 TUI running in a phone-sized terminal
-(50 columns) with 7 sessions.
+Screenshots below are real terminal captures (Alacritty) of the patched v2.5.0 TUI running in a
+phone-sized 50-column window with 7 demo sessions.
 
 **Full view — `tabs.rows: 2` (default), wrapped into two rows:**
 
