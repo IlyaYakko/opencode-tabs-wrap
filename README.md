@@ -7,16 +7,24 @@ On a phone terminal (40–60 columns) a single row squeezes every session tab do
 letters, so you cannot tell tabs apart. With `tabs.rows` the strip wraps into extra rows only
 when needed and only as far as configured.
 
-Screenshots below are captured from the patched v2.5.0 TUI running in a 60-column terminal with
-7 sessions.
+Screenshots below are captured from the patched v2.5.0 TUI running in a phone-sized terminal
+(50 columns) with 7 sessions.
 
-**Single row (`tabs.rows: 1`) — current behaviour, titles collapse:**
+**Full view — `tabs.rows: 2` (default), wrapped into two rows:**
 
-![Single row](screenshot-1row.png)
+![Phone view with two tab rows](screenshot-phone.png)
 
-**Two rows (`tabs.rows: 2`, default) — wrapping:**
+**Tab strip close-up — single row (`tabs.rows: 1`), titles collapse:**
 
-![Two rows](screenshot-2rows.png)
+![Single row](screenshot-top-1row.png)
+
+**Tab strip close-up — two rows (`tabs.rows: 2`, default):**
+
+![Two rows](screenshot-top-2rows.png)
+
+**Settings → Tabs → Max rows:**
+
+![Settings: Max rows](screenshot-settings.png)
 
 ## What it changes
 
