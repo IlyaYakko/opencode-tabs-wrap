@@ -8,12 +8,15 @@ letters, so you cannot tell tabs apart. With `tabs.rows` the strip wraps into ex
 when needed and only as far as configured.
 
 Screenshots below are captured from the patched v2.5.0 TUI running in a 60-column terminal with
-7 sessions: left — `tabs.rows: 1` (current single-row behaviour), right — `tabs.rows: 2`
-(wrapped into two rows).
+7 sessions.
 
-| Single row (`tabs.rows: 1`) | Two rows (`tabs.rows: 2`, default) |
-|---|---|
-| ![Single row](screenshot-1row.png) | ![Two rows](screenshot-2rows.png) |
+**Single row (`tabs.rows: 1`) — current behaviour, titles collapse:**
+
+![Single row](screenshot-1row.png)
+
+**Two rows (`tabs.rows: 2`, default) — wrapping:**
+
+![Two rows](screenshot-2rows.png)
 
 ## What it changes
 
