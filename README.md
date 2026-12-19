@@ -23,7 +23,7 @@ phone-sized 50-column window with 7 demo sessions.
 
 ![Two rows](screenshot-top-2rows.png)
 
-**Settings → Tabs → Max rows (full phone screen, over the new-session logo screen):**
+**Settings → Tabs → Max rows (full phone screen, opened with `/settings`):**
 
 ![Settings: Max rows](screenshot-settings.png)
 
