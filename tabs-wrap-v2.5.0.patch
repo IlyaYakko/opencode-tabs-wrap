@@ -1,0 +1,374 @@
+diff --git a/packages/tui/src/component/dialog-config.tsx b/packages/tui/src/component/dialog-config.tsx
+index e6cb511b..9e9656cb 100644
+--- a/packages/tui/src/component/dialog-config.tsx
++++ b/packages/tui/src/component/dialog-config.tsx
+@@ -201,6 +201,16 @@ export const settings: Setting[] = [
+     labels: ["status icons", "always show numbers"],
+     keywords: ["tab numbers", "number mode", "status icons"],
+   },
++  {
++    title: "Max rows",
++    category: "Tabs",
++    path: ["tabs", "rows"],
++    description: "Max rows tabs wrap into when they do not fit (1 = single row)",
++    default: 2,
++    values: [1, 2, 3, 4, 5],
++    labels: ["1 row", "2 rows (default)", "3 rows", "4 rows", "5 rows"],
++    keywords: ["wrap tabs", "narrow terminal", "tab rows"],
++  },
+   {
+     title: "Layout",
+     category: "Diffs",
+diff --git a/packages/tui/src/component/session-tabs.tsx b/packages/tui/src/component/session-tabs.tsx
+index b4097c9b..0bd159a4 100644
+--- a/packages/tui/src/component/session-tabs.tsx
++++ b/packages/tui/src/component/session-tabs.tsx
+@@ -28,6 +28,7 @@ import { useClipboard } from "../context/clipboard"
+ import { useTheme } from "../context/theme"
+ import {
+   adaptiveSessionTabLayout,
++  wrappedSessionTabLayout,
+   moveSessionTab,
+   NEW_SESSION_TAB_TITLE,
+   sessionTabComplete,
+@@ -1339,16 +1340,19 @@ function HorizontalSessionTabs(props: {
+     const hold = closeHold()
+     return hold ? heldSessionTabLayout(hold, items()) : undefined
+   })
+-  const layout = createMemo(
+-    (previous: ReturnType<typeof adaptiveSessionTabLayout> | undefined) =>
+-      heldLayout() ??
+-      adaptiveSessionTabLayout(
+-        items(),
+-        activeID(),
+-        dimensions().width - (showPlus() ? ADD_TAB_WIDTH : 0),
+-        previous?.start,
+-      ),
+-  )
++  const layout = createMemo((previous: ReturnType<typeof adaptiveSessionTabLayout> | undefined) => {
++    const hold = heldLayout()
++    if (hold) return hold
++    const available = dimensions().width - (showPlus() ? ADD_TAB_WIDTH : 0)
++    const maxRows = config.tabs.rows
++    const wrapped = maxRows > 1 ? wrappedSessionTabLayout(items(), available, maxRows) : undefined
++    if (wrapped) return wrapped
++    return adaptiveSessionTabLayout(items(), activeID(), available, previous?.start)
++  })
++  const rowCount = (): number => {
++    const current = layout() as { rows?: number }
++    return typeof current.rows === "number" ? current.rows : 1
++  }
+   createEffect(() => {
+     if (closeHold() && !heldLayout()) clearCloseHold()
+   })
+@@ -1504,6 +1508,7 @@ function HorizontalSessionTabs(props: {
+   const drag = (event: MouseEvent) => {
+     const source = dragging()
+     if (!source || source === NEW_SESSION_TAB.sessionID) return
++    if (rowCount() > 1) return
+     didDrag = true
+     const slot = slotAt(event.x)
+     const target = slot === undefined ? undefined : Math.min(slot, tabs.tabs().length - 1)
+@@ -1516,10 +1521,13 @@ function HorizontalSessionTabs(props: {
+   return (
+     <box
+       ref={(element) => (strip = element)}
+-      height={1}
++      width="100%"
++      height={rowCount()}
+       flexShrink={0}
+       position="relative"
+       flexDirection="row"
++      flexWrap={rowCount() > 1 ? "wrap" : undefined}
++      alignItems="flex-start"
+       zIndex={1}
+       onMouseOut={(event) => {
+         marquee.leaveHovered()
+@@ -1634,6 +1642,8 @@ function HorizontalSessionTabs(props: {
+           return (
+             <box
+               width={width()}
++              height={1}
++              flexShrink={0}
+               position="relative"
+               flexDirection="row"
+               backgroundColor={background()}
+@@ -1737,7 +1747,7 @@ function HorizontalSessionTabs(props: {
+                     // land here first, and must select the tab instead of closing it invisibly.
+                     if (hovered() !== tab.sessionID) return
+                     event.stopPropagation()
+-                    holdCloseCell(tab.sessionID, event.x)
++                    if (rowCount() === 1) holdCloseCell(tab.sessionID, event.x)
+                     tabs.close(tab === NEW_SESSION_TAB ? undefined : tab.sessionID)
+                   }}
+                 >
+diff --git a/packages/tui/src/config/index.tsx b/packages/tui/src/config/index.tsx
+index 8d7c4744..a2462597 100644
+--- a/packages/tui/src/config/index.tsx
++++ b/packages/tui/src/config/index.tsx
+@@ -206,6 +206,10 @@ export const Info = Schema.Struct({
+       indicators: Schema.optional(Schema.Literals(["status", "numbers"])).annotate({
+         description: "Show status icons or always show tab numbers",
+       }),
++      rows: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 }))).annotate({
++        description:
++          "Maximum rows the horizontal tab strip wraps into when titles do not fit; 1 disables wrapping",
++      }),
+     }),
+   ).annotate({ description: "Tab strip settings" }),
+   mini: Schema.optional(
+@@ -289,6 +293,7 @@ export type Resolved = Omit<Info, "attention" | "cursor" | "keybinds" | "leader"
+     scope: "global" | "cwd"
+     layout: "horizontal" | "vertical"
+     indicators: "status" | "numbers"
++    rows: number
+   }
+ }
+ 
+@@ -342,6 +347,7 @@ export function resolve(
+       scope: input.tabs?.scope ?? "cwd",
+       layout: input.tabs?.layout ?? "horizontal",
+       indicators: input.tabs?.indicators ?? "status",
++      rows: input.tabs?.rows ?? 2,
+     },
+   }
+ }
+diff --git a/packages/tui/src/context/session-tabs-model.ts b/packages/tui/src/context/session-tabs-model.ts
+index 433941c4..fac21758 100644
+--- a/packages/tui/src/context/session-tabs-model.ts
++++ b/packages/tui/src/context/session-tabs-model.ts
+@@ -33,6 +33,8 @@ export function sessionTabComplete(unread: SessionTabUnread | undefined, busy: b
+ export const SESSION_TAB_WIDTH = 22
+ export const SESSION_TAB_MAX_WIDTH = 32
+ export const SESSION_TAB_MIN_WIDTH = 8
++// Below this width a tab title is squeezed to a couple of letters; wrapping to a second row reads better.
++export const SESSION_TAB_WRAP_WIDTH = 13
+ // Overflow markers reserve one gap cell beside the arrow and count, e.g. "‹12 " and " 12›".
+ export const sessionTabOverflowWidth = (count: number) => String(count).length + 2
+ 
+@@ -177,6 +179,58 @@ export function seedSessionTabMotion(
+   }
+ }
+ 
++// Wraps the horizontal strip into up to `maxRows` rows when every tab no longer fits
++// readably in one row. Rows are added only as needed to keep tabs readable, up to the
++// configured maximum; widths are split evenly per row (capped at SESSION_TAB_MAX_WIDTH).
++// A single row keeps the existing adaptive layout. Returns undefined when one row already
++// fits or when even `maxRows` rows cannot hold every tab, so the caller falls back to
++// the overflow window.
++export function wrappedSessionTabLayout(
++  tabs: readonly SessionTab[],
++  available: number,
++  maxRows = 2,
++): {
++  tabs: SessionTab[]
++  widths: number[]
++  before: number
++  after: number
++  start: number
++  total: number
++  rows: number
++} | undefined {
++  if (tabs.length <= 1 || maxRows < 2) return undefined
++  const perRow = Math.floor(available / SESSION_TAB_MIN_WIDTH)
++  if (perRow < 1) return undefined
++  // All tabs stay readable in one row: leave it to the adaptive layout.
++  const readablePerRow = Math.max(1, Math.floor(available / SESSION_TAB_WRAP_WIDTH))
++  if (tabs.length <= readablePerRow) return undefined
++  if (tabs.length > perRow * maxRows) return undefined
++  // Use only as many rows as needed for readable tabs, capped by the configured maximum.
++  const rows = Math.min(maxRows, Math.ceil(tabs.length / readablePerRow))
++  const base = Math.floor(tabs.length / rows)
++  const extra = tabs.length % rows
++  const counts = Array.from({ length: rows }, (_, index) => base + (index < extra ? 1 : 0))
++  const widths: number[] = []
++  let cursor = 0
++  for (const count of counts) {
++    const share = Math.min(SESSION_TAB_MAX_WIDTH, Math.floor(available / count))
++    const remainder = Math.max(0, available - share * count)
++    for (let index = 0; index < count; index++) {
++      widths.push(share + (share < SESSION_TAB_MAX_WIDTH && index < remainder ? 1 : 0))
++    }
++    cursor += count
++  }
++  return {
++    tabs: tabs.slice(0, cursor),
++    widths,
++    before: 0,
++    after: 0,
++    start: 0,
++    total: widths.reduce((sum, width) => sum + width, 0),
++    rows,
++  }
++}
++
+ export function adaptiveSessionTabLayout(
+   tabs: readonly SessionTab[],
+   active: string | undefined,
+diff --git a/packages/tui/test/component/session-tabs-mouse.test.tsx b/packages/tui/test/component/session-tabs-mouse.test.tsx
+index 839a3a97..b360a785 100644
+--- a/packages/tui/test/component/session-tabs-mouse.test.tsx
++++ b/packages/tui/test/component/session-tabs-mouse.test.tsx
+@@ -127,7 +127,7 @@ test("keeps consecutive close controls fixed across overflow window changes", as
+   const app = await testRender(
+     () => (
+       <TestTuiContexts>
+-        <ConfigProvider config={createTuiResolvedConfig({ tabs: { mode: "on" } })}>
++        <ConfigProvider config={createTuiResolvedConfig({ tabs: { mode: "on", rows: 1 } })}>
+           <ThemeProvider mode="dark" source={emptyThemeSource}>
+             <SessionTabs controller={controller} animations={false} />
+           </ThemeProvider>
+diff --git a/packages/tui/test/component/session-tabs-wrap.test.tsx b/packages/tui/test/component/session-tabs-wrap.test.tsx
+new file mode 100644
+index 00000000..05394d67
+--- /dev/null
++++ b/packages/tui/test/component/session-tabs-wrap.test.tsx
+@@ -0,0 +1,57 @@
++/** @jsxImportSource @opentui/solid */
++import { testRender } from "@opentui/solid"
++import { expect, test } from "bun:test"
++import { createSignal } from "solid-js"
++import { ConfigProvider } from "../../src/config"
++import { EMPTY_SESSION_TAB_STATUS, SessionTabs, type SessionTabsController } from "../../src/component/session-tabs"
++import { ThemeProvider } from "../../src/context/theme"
++import { emptyThemeSource } from "../fixture/fixture"
++import { TestTuiContexts } from "../fixture/tui-environment"
++import { createTuiResolvedConfig } from "../fixture/tui-runtime"
++
++test("wraps horizontal tabs into two rows when they do not fit in one row", async () => {
++  const [active, setActive] = createSignal("alpha")
++  const controller = {
++    tabs: () => [
++      { sessionID: "alpha", title: "Alpha" },
++      { sessionID: "bravo", title: "Bravo" },
++      { sessionID: "charlie", title: "Charlie" },
++      { sessionID: "delta", title: "Delta" },
++      { sessionID: "echo", title: "Echo" },
++      { sessionID: "foxtrot", title: "Foxtrot" },
++      { sessionID: "golf", title: "Golf" },
++    ],
++    current: active,
++    select: setActive,
++    close() {},
++    move() {},
++    add() {},
++    status: () => EMPTY_SESSION_TAB_STATUS,
++  } satisfies SessionTabsController
++  const app = await testRender(
++    () => (
++      <TestTuiContexts>
++        <ConfigProvider config={createTuiResolvedConfig({ tabs: { mode: "on", rows: 2 } })}>
++          <ThemeProvider mode="dark" source={emptyThemeSource}>
++            <SessionTabs controller={controller} animations={false} />
++          </ThemeProvider>
++        </ConfigProvider>
++      </TestTuiContexts>
++    ),
++    { width: 60, height: 4 },
++  )
++
++  try {
++    app.renderer.start()
++    await app.waitForFrame((frame) => frame.includes("Alpha") && frame.includes("Echo"))
++    await app.renderOnce()
++    const lines = app.captureCharFrame().split("\n")
++    expect(lines[0]).toContain("Alpha")
++    expect(lines[0]).toContain("Delta")
++    expect(lines[0]).not.toContain("Echo")
++    expect(lines[1]).toContain("Echo")
++    expect(lines[1]).toContain("Golf")
++  } finally {
++    app.renderer.destroy()
++  }
++})
+diff --git a/packages/tui/test/config-v2.test.tsx b/packages/tui/test/config-v2.test.tsx
+index 157d3060..b133b629 100644
+--- a/packages/tui/test/config-v2.test.tsx
++++ b/packages/tui/test/config-v2.test.tsx
+@@ -70,6 +70,7 @@ test("resolves nested config and keybind defaults", () => {
+     scope: "cwd",
+     layout: "horizontal",
+     indicators: "status",
++    rows: 2,
+   })
+   expect(config.session.new_location).toBe("launch")
+   expect(config.session.tps).toBe(true)
+diff --git a/packages/tui/test/context/session-tabs-model.test.ts b/packages/tui/test/context/session-tabs-model.test.ts
+index 24b18f81..e035f6a7 100644
+--- a/packages/tui/test/context/session-tabs-model.test.ts
++++ b/packages/tui/test/context/session-tabs-model.test.ts
+@@ -1,6 +1,7 @@
+ import { describe, expect, test } from "bun:test"
+ import {
+   adaptiveSessionTabLayout,
++  wrappedSessionTabLayout,
+   closeSessionTab,
+   cycleSessionTab,
+   moveSessionTab,
+@@ -326,6 +327,66 @@ describe("session tabs", () => {
+     expect(after.widths).toEqual([19, 19, 19, 24, 19])
+   })
+ 
++  test("wraps tabs into two rows when one row cannot hold them", () => {
++    const tabs = ["a", "b", "c", "d", "e", "f", "g"].map((sessionID) => ({ sessionID }))
++    const layout = wrappedSessionTabLayout(tabs, 37)
++
++    expect(layout).toBeDefined()
++    expect(layout).toMatchObject({ before: 0, after: 0, start: 0, rows: 2 })
++    expect(layout!.tabs).toEqual(tabs)
++    expect(layout!.widths).toEqual([10, 9, 9, 9, 13, 12, 12])
++    // The first row leaves room for the add button, and the second row plus it stays inside the strip.
++    expect(layout!.widths.slice(0, 4).reduce((sum, width) => sum + width, 0)).toBe(37)
++    expect(layout!.widths.slice(4).reduce((sum, width) => sum + width, 0)).toBe(37)
++  })
++
++  test("wraps when one row would squeeze titles even though the tabs technically fit", () => {
++    const tabs = ["a", "b", "c", "d", "e", "f", "g"].map((sessionID) => ({ sessionID }))
++    const layout = wrappedSessionTabLayout(tabs, 57)
++
++    expect(layout).toMatchObject({ rows: 2, total: 114 })
++    expect(layout!.widths).toEqual([15, 14, 14, 14, 19, 19, 19])
++  })
++
++  test("keeps one row when every tab is readable in it", () => {
++    const tabs = ["a", "b", "c"].map((sessionID) => ({ sessionID }))
++
++    expect(wrappedSessionTabLayout(tabs, 45)).toBeUndefined()
++  })
++
++  test("falls back to overflow when the configured rows cannot hold every tab", () => {
++    const tabs = Array.from({ length: 12 }, (_, index) => ({ sessionID: String(index) }))
++
++    expect(wrappedSessionTabLayout(tabs, 37)).toBeUndefined()
++  })
++
++  test("adds rows only as needed up to the configured maximum", () => {
++    const tabs = ["a", "b", "c", "d", "e", "f", "g"].map((sessionID) => ({ sessionID }))
++    const two = wrappedSessionTabLayout(tabs, 37, 2)
++    const four = wrappedSessionTabLayout(tabs, 37, 5)
++
++    expect(two).toMatchObject({ rows: 2 })
++    expect(two!.widths).toEqual([10, 9, 9, 9, 13, 12, 12])
++    expect(four).toMatchObject({ rows: 4 })
++    // 7 tabs across 4 rows: 2+2+2+1, each row split across the strip budget.
++    expect(four!.widths).toEqual([19, 18, 19, 18, 19, 18, 32])
++  })
++
++  test("uses up to five rows when many tabs need them", () => {
++    const tabs = Array.from({ length: 20 }, (_, index) => ({ sessionID: String(index) }))
++    const layout = wrappedSessionTabLayout(tabs, 37, 5)
++
++    expect(layout).toMatchObject({ rows: 5, total: 185 })
++    expect(layout!.widths).toHaveLength(20)
++    expect(Math.max(...layout!.widths)).toBeLessThanOrEqual(10)
++  })
++
++  test("disables wrapping when rows is one", () => {
++    const tabs = ["a", "b", "c", "d", "e", "f", "g"].map((sessionID) => ({ sessionID }))
++
++    expect(wrappedSessionTabLayout(tabs, 37, 1)).toBeUndefined()
++  })
++
+   test("moves the window only after selection crosses its edge", () => {
+     const tabs = Array.from({ length: 10 }, (_, index) => ({ sessionID: String(index) }))
+     const initial = adaptiveSessionTabLayout(tabs, "3", 70)
