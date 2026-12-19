@@ -10,7 +10,8 @@ when needed and only as far as configured.
 Screenshots below are real terminal captures (Alacritty) of the patched v2.5.0 TUI running in a
 phone-sized 50-column window with 7 demo sessions.
 
-**Full view — `tabs.rows: 2` (default), wrapped into two rows:**
+**Full view — `tabs.rows: 2` (default), wrapped into two rows; start screen with the logo,
+3 sessions with a running spinner (pending input) and 1 finished but unread session (dot):**
 
 ![Phone view with two tab rows](screenshot-phone.png)
 
