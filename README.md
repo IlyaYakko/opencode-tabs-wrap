@@ -8,20 +8,12 @@ letters, so you cannot tell tabs apart. With `tabs.rows` the strip wraps into ex
 when needed and only as far as configured.
 
 Screenshots below are captured from the patched v2.5.0 TUI running in a 60-column terminal with
-7 sessions: `tabs.rows: 1` (top, current single-row behaviour) and `tabs.rows: 2` (bottom, wrapped
-into two rows).
+7 sessions: left — `tabs.rows: 1` (current single-row behaviour), right — `tabs.rows: 2`
+(wrapped into two rows).
 
 | Single row (`tabs.rows: 1`) | Two rows (`tabs.rows: 2`, default) |
 |---|---|
 | ![Single row](screenshot-1row.png) | ![Two rows](screenshot-2rows.png) |
-
-```
-narrow terminal, 7 sessions
-
-one row (before)   [*1 S…*] [*2…*] [*3…*] [*4…*]  ‹N … N›
-two rows (after)   [*1 Server…*] [*2 Deploy…*] [*3 Scripts…*]
-                   [*4 Main…*]   [*5 Tabs…*]   [*6 Notes…*]
-```
 
 ## What it changes
 
